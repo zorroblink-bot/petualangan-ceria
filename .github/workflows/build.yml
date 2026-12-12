@@ -1,10 +1,8 @@
-name: Build Flutter APK
+name: Build Android APK
 
 on:
   push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
+    branches: [ "main", "master" ]
   workflow_dispatch:
 
 jobs:
@@ -24,19 +22,24 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.24.0'
           channel: 'stable'
           cache: true
 
-      - name: Generate Android platform files if missing
-        run: flutter create --platforms=android .
+      - name: Create Android Project Scaffold
+        run: |
+          if [ ! -d "android" ]; then
+            flutter create --platforms=android .
+          fi
 
       - name: Install dependencies
         run: flutter pub get
-        
+
       - name: Generate App Launcher Icon
         run: |
           mkdir -p assets
-          python3 -c '
+          if [ ! -f "assets/app_icon.png" ]; then
+            python3 -c '
           import struct, zlib
           w, h = 512, 512
           def png_chunk(tag, data):
@@ -48,7 +51,6 @@ jobs:
                   dx, dy = x - 256, y - 256
                   dist = (dx*dx + dy*dy) ** 0.5
                   if dist < 235:
-                      # Latar biru cerah dengan lingkaran dalam emas/hijau
                       if 135 < dist < 175 and y < 290:
                           r, g, b = 239, 68, 68
                       elif dist < 135 and ((abs(dx) < 22 and dy < 65) or (abs(dy) < 22 and dx < 65)):
@@ -67,13 +69,14 @@ jobs:
           with open("assets/app_icon.png", "wb") as f:
               f.write(png)
           '
+          fi
           dart run flutter_launcher_icons
 
       - name: Build Release APK
-        run: flutter build apk --release   
+        run: flutter build apk --release
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: petualangan-ceria-release-apk
+          name: petualangan-ceria-apk
           path: build/app/outputs/flutter-apk/app-release.apk
