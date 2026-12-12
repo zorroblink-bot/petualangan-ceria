@@ -1529,7 +1529,7 @@ class _GameScreenState extends State<GameScreen>
               decoration: BoxDecoration(
                 color: const Color(0xFF0F172A).withValues(alpha: 0.78),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.slate.shade700),
+                border: Border.all(color: const Color(0xFF334155)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
