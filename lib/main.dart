@@ -94,7 +94,6 @@ class RetroAudioEngine {
     }
   }
 
-  void playSfx(String name) {
   Future<void> playSfx(String name) async {
     if (muted) return;
     final bytes = _sfxBuffers[name];
