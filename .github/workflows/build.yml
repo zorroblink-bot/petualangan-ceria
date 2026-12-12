@@ -32,6 +32,45 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+        
+      - name: Generate App Launcher Icon
+        run: |
+          mkdir -p assets
+          python3 -c '
+          import struct, zlib
+          w, h = 512, 512
+          def png_chunk(tag, data):
+              return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
+          raw = bytearray()
+          for y in range(h):
+              raw.append(0)
+              for x in range(w):
+                  dx, dy = x - 256, y - 256
+                  dist = (dx*dx + dy*dy) ** 0.5
+                  if dist < 235:
+                      # Latar biru cerah dengan lingkaran dalam emas/hijau
+                      if 135 < dist < 175 and y < 290:
+                          r, g, b = 239, 68, 68
+                      elif dist < 135 and ((abs(dx) < 22 and dy < 65) or (abs(dy) < 22 and dx < 65)):
+                          r, g, b = 250, 204, 21
+                      else:
+                          t = y / h
+                          r = int(56 * (1 - t) + 16 * t)
+                          g = int(189 * (1 - t) + 185 * t)
+                          b = int(248 * (1 - t) + 129 * t)
+                      a = 255
+                  else:
+                      r, g, b, a = 15, 23, 42, 255
+                  raw.extend([r, g, b, a])
+          ihdr = struct.pack("!IIBBBBB", w, h, 8, 6, 0, 0, 0)
+          png = b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", ihdr) + png_chunk(b"IDAT", zlib.compress(bytes(raw), level=6)) + png_chunk(b"IEND", b"")
+          with open("assets/app_icon.png", "wb") as f:
+              f.write(png)
+          '
+          dart run flutter_launcher_icons
+
+      - name: Build Release APK
+        run: flutter build apk --release   
 
       - name: Build Release APK
         run: flutter build apk --release
