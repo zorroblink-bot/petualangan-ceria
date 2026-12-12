@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -96,15 +95,15 @@ class RetroAudioEngine {
   }
 
   void playSfx(String name) {
+  Future<void> playSfx(String name) async {
     if (muted) return;
     final bytes = _sfxBuffers[name];
     if (bytes == null) return;
     try {
       final player = AudioPlayer();
-      player.setVolume(0.55);
-      player.play(BytesSource(bytes)).then((_) {
-        player.onPlayerComplete.listen((_) => player.dispose());
-      });
+      await player.setVolume(0.55);
+      await player.play(BytesSource(bytes));
+      player.onPlayerComplete.listen((_) => player.dispose());
     } catch (_) {}
   }
 
