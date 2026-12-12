@@ -72,9 +72,6 @@ jobs:
       - name: Build Release APK
         run: flutter build apk --release   
 
-      - name: Build Release APK
-        run: flutter build apk --release
-
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
