@@ -6,10 +6,10 @@ import 'package:flutter/services.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Kunci orientasi menjadi tampilan landscape di Android
   SystemChrome.setPreferredOrientations([
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
-    DeviceOrientation.portraitUp,
   ]);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   runApp(const PetualanganCeriaApp());
@@ -1483,18 +1483,18 @@ class _GameScreenState extends State<GameScreen>
                 ),
 
               // 3. Kontrol Stik Virtual Ergonomis Tanpa Teks (Kiri: Kiri/Kanan/Bawah, Kanan: Perisai/Tembak/Tebas/Lompat)
-              if (_gameState == GameState.playing)
-                SafeArea(
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                      child: _buildTouchControls(),
-                    ),
-                  ),
-                ),
+      if (_gameState == GameState.playing)
+        SafeArea(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 14, 8),
+              child: _buildTouchControls(),
+            ),
+          ),
+        ),
 
-              // 4. Menu Utama Super Simpel
+      // 4. Menu Utama Super Simpel
               if (_gameState == GameState.menu) _buildMainMenu(),
 
               // 5. Overlay Pop-Up (Jeda / Tamat / Coba Lagi)
@@ -1704,47 +1704,47 @@ class _GameScreenState extends State<GameScreen>
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        // Cluster D-Pad Kiri (Kiri, Kanan, Bawah/Merunduk)
+        // Cluster D-Pad Kiri lebih besar & melebar agar jari leluasa menekan
         SizedBox(
-          width: 152,
-          height: 102,
+          width: 214,
+          height: 122,
           child: Stack(
             children: [
               Positioned(
                 left: 0,
-                top: 4,
+                top: 2,
                 child: _VirtualStickButton(
-                  size: 50,
+                  size: 64,
                   icon: Icons.chevron_left_rounded,
-                  iconSize: 34,
-                  color: Colors.white.withValues(alpha: 0.30),
-                  borderColor: Colors.white.withValues(alpha: 0.75),
+                  iconSize: 38,
+                  color: Colors.transparent,
+                  borderColor: Colors.white.withValues(alpha: 0.45),
                   onDown: () => _keyLeft = true,
                   onUp: () => _keyLeft = false,
                 ),
               ),
               Positioned(
                 right: 0,
-                top: 4,
+                top: 2,
                 child: _VirtualStickButton(
-                  size: 50,
+                  size: 64,
                   icon: Icons.chevron_right_rounded,
-                  iconSize: 34,
-                  color: Colors.white.withValues(alpha: 0.30),
-                  borderColor: Colors.white.withValues(alpha: 0.75),
+                  iconSize: 38,
+                  color: Colors.transparent,
+                  borderColor: Colors.white.withValues(alpha: 0.45),
                   onDown: () => _keyRight = true,
                   onUp: () => _keyRight = false,
                 ),
               ),
               Positioned(
-                left: 52,
+                left: 77,
                 bottom: 0,
                 child: _VirtualStickButton(
-                  size: 48,
+                  size: 60,
                   icon: Icons.keyboard_arrow_down_rounded,
-                  iconSize: 34,
-                  color: const Color(0xFFFACC15).withValues(alpha: 0.42),
-                  borderColor: const Color(0xFFFEF08A),
+                  iconSize: 36,
+                  color: Colors.transparent,
+                  borderColor: const Color(0xFFFACC15).withValues(alpha: 0.55),
                   onDown: () => _keyDown = true,
                   onUp: () => _keyDown = false,
                 ),
@@ -1753,21 +1753,21 @@ class _GameScreenState extends State<GameScreen>
           ),
         ),
 
-        // Cluster Aksi Kanan (Perisai, Tembak, Tebas, Lompat)
+        // Cluster Aksi Kanan transparan dengan garis lingkaran tipis
         SizedBox(
-          width: 154,
-          height: 118,
+          width: 162,
+          height: 120,
           child: Stack(
             children: [
               Positioned(
                 left: 0,
                 top: 4,
                 child: _VirtualStickButton(
-                  size: 44,
+                  size: 46,
                   icon: Icons.shield_rounded,
                   iconSize: 22,
-                  color: const Color(0xFF0EA5E9).withValues(alpha: 0.82),
-                  borderColor: const Color(0xFFBAE6FD),
+                  color: Colors.transparent,
+                  borderColor: const Color(0xFFBAE6FD).withValues(alpha: 0.48),
                   onDown: () => _shieldPressed = true,
                   onUp: () {},
                 ),
@@ -1776,24 +1776,24 @@ class _GameScreenState extends State<GameScreen>
                 left: 8,
                 bottom: 0,
                 child: _VirtualStickButton(
-                  size: 48,
+                  size: 50,
                   icon: Icons.local_fire_department_rounded,
                   iconSize: 26,
-                  color: const Color(0xFFF97316).withValues(alpha: 0.86),
-                  borderColor: const Color(0xFFFED7AA),
+                  color: Colors.transparent,
+                  borderColor: const Color(0xFFFED7AA).withValues(alpha: 0.50),
                   onDown: () => _shootPressed = true,
                   onUp: () {},
                 ),
               ),
               Positioned(
-                right: 52,
+                right: 54,
                 top: 0,
                 child: _VirtualStickButton(
-                  size: 48,
+                  size: 50,
                   icon: Icons.flash_on_rounded,
                   iconSize: 26,
-                  color: const Color(0xFF6366F1).withValues(alpha: 0.86),
-                  borderColor: const Color(0xFFC7D2FE),
+                  color: Colors.transparent,
+                  borderColor: const Color(0xFFC7D2FE).withValues(alpha: 0.50),
                   onDown: () => _attackPressed = true,
                   onUp: () {},
                 ),
@@ -1802,11 +1802,11 @@ class _GameScreenState extends State<GameScreen>
                 right: 0,
                 bottom: 0,
                 child: _VirtualStickButton(
-                  size: 60,
+                  size: 62,
                   icon: Icons.keyboard_double_arrow_up_rounded,
                   iconSize: 34,
-                  color: const Color(0xFF10B981).withValues(alpha: 0.90),
-                  borderColor: const Color(0xFFA7F3D0),
+                  color: Colors.transparent,
+                  borderColor: const Color(0xFFA7F3D0).withValues(alpha: 0.55),
                   onDown: () => _jumpPressed = true,
                   onUp: () {},
                 ),
@@ -2131,24 +2131,28 @@ class _VirtualStickButtonState extends State<_VirtualStickButton> {
         widget.onUp();
       },
       child: AnimatedScale(
-        scale: _pressed ? 0.90 : 1.0,
+        scale: _pressed ? 0.92 : 1.0,
         duration: const Duration(milliseconds: 60),
         child: Container(
           width: widget.size,
           height: widget.size,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: widget.color,
-            border: Border.all(color: widget.borderColor, width: 2),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black38,
-                blurRadius: 8,
-                offset: Offset(0, 3),
-              ),
-            ],
+            color: _pressed
+                ? widget.borderColor.withValues(alpha: 0.14)
+                : Colors.transparent,
+            border: Border.all(
+              color: _pressed
+                  ? widget.borderColor.withValues(alpha: 0.85)
+                  : widget.borderColor,
+              width: _pressed ? 2.2 : 1.5,
+            ),
           ),
-          child: Icon(widget.icon, color: Colors.white, size: widget.iconSize),
+          child: Icon(
+            widget.icon,
+            color: Colors.white.withValues(alpha: _pressed ? 0.90 : 0.65),
+            size: widget.iconSize,
+          ),
         ),
       ),
     );
