@@ -3251,9 +3251,9 @@ class WorldPainter extends CustomPainter {
 
       final Path body = Path()
         ..moveTo(-18, 0)
-        ..quadraticCurveTo(-20, -24, -4, -28)
-        ..quadraticCurveTo(0, -35, 4, -28)
-        ..quadraticCurveTo(20, -24, 18, 0)
+        ..quadraticBezierTo(-20, -24, -4, -28)
+        ..quadraticBezierTo(0, -35, 4, -28)
+        ..quadraticBezierTo(20, -24, 18, 0)
         ..close();
       c.drawPath(body, Paint()..color = e.hitFlash > 0 ? Colors.white : (isBoss ? const Color(0xFF22C55E) : const Color(0xFF65A30D)));
       c.drawPath(body, Paint()..color = const Color(0xFF1E1B18)..style = PaintingStyle.stroke..strokeWidth = isBoss ? 1.8 : 2.5);
