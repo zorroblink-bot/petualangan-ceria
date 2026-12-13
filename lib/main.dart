@@ -49,7 +49,6 @@ class RetroAudioEngine {
     _initialized = true;
 
     try {
-      // Konfigurasi AudioContext low-latency untuk Android 12+
       await ap.AudioPlayer.global.setAudioContext(
         ap.AudioContext(
           android: const ap.AudioContextAndroid(
@@ -62,7 +61,6 @@ class RetroAudioEngine {
         ),
       );
 
-      // Siapkan 8 channel AudioPlayer siap pakai agar tidak ada delay pembuatan player
       for (int i = 0; i < 8; i++) {
         final p = ap.AudioPlayer();
         await p.setPlayerMode(ap.PlayerMode.lowLatency);
@@ -70,13 +68,11 @@ class RetroAudioEngine {
         _sfxPool.add(p);
       }
 
-      // Musik Latar Petualangan
       _bgmSource = ap.BytesSource(_buildAdventureBgmWav());
       await _bgmPlayer.setReleaseMode(ap.ReleaseMode.loop);
       await _bgmPlayer.setVolume(0.24);
       await _bgmPlayer.setSource(_bgmSource!);
 
-      // Pre-cache seluruh efek suara (gerakan, senjata, koin, perisai, musuh, bos)
       _sfxSources['step'] = ap.BytesSource(_buildSweepWav(140, 95, 0.045, wave: 'triangle', vol: 0.16));
       _sfxSources['crouch'] = ap.BytesSource(_buildSweepWav(240, 120, 0.08, wave: 'sine', vol: 0.28));
       _sfxSources['land'] = ap.BytesSource(_buildSweepWav(160, 75, 0.07, wave: 'triangle', vol: 0.26));
@@ -155,7 +151,6 @@ class RetroAudioEngine {
     }
   }
 
-  // Generator gelombang suara WAV PCM 16-bit mono 22050Hz
   Uint8List _encodeWav(List<double> samples, {int sampleRate = 22050}) {
     final int byteLength = samples.length * 2;
     final ByteData buffer = ByteData(44 + byteLength);
@@ -171,8 +166,8 @@ class RetroAudioEngine {
     writeStr(8, 'WAVE');
     writeStr(12, 'fmt ');
     buffer.setUint32(16, 16, Endian.little);
-    buffer.setUint16(20, 1, Endian.little); // PCM
-    buffer.setUint16(22, 1, Endian.little); // Mono
+    buffer.setUint16(20, 1, Endian.little);
+    buffer.setUint16(22, 1, Endian.little);
     buffer.setUint32(24, sampleRate, Endian.little);
     buffer.setUint32(28, sampleRate * 2, Endian.little);
     buffer.setUint16(32, 2, Endian.little);
@@ -236,7 +231,6 @@ class RetroAudioEngine {
 
   Uint8List _buildAdventureBgmWav() {
     const int sr = 22050;
-    // Melodi ceria 16 ketukan (C major upbeat platformer)
     const List<double> melody = [
       523.25, 659.25, 783.99, 659.25,
       880.00, 783.99, 659.25, 523.25,
@@ -414,7 +408,7 @@ class LevelConfig {
 }
 
 class GameBlock {
-  String type; // tanah, platform, langit_gua, kotak
+  String type;
   double x, y, w, h;
   String? drop;
   GameBlock({
@@ -428,7 +422,7 @@ class GameBlock {
 }
 
 class GameHazard {
-  String type; // jebakan, api, batu
+  String type;
   double x, y, w, h;
   GameHazard({
     required this.type,
@@ -440,7 +434,7 @@ class GameHazard {
 }
 
 class GameItem {
-  String type; // koin, permata, bintang, kunci, nyawa, jamur, senjata_api, perisai
+  String type;
   double x, y, w, h;
   GameItem({
     required this.type,
@@ -484,7 +478,7 @@ class GameEnemy {
 }
 
 class GameProjectile {
-  String owner; // player, boss
+  String owner;
   double x, y, w, h;
   double vx, vy;
   double life;
@@ -652,7 +646,6 @@ class _GameScreenState extends State<GameScreen>
   final List<ShockwaveEffect> _shockwaves = [];
   final List<FloatingEffectText> _floatingTexts = [];
 
-  // Input Controls
   bool _keyLeft = false;
   bool _keyRight = false;
   bool _keyDown = false;
@@ -677,37 +670,38 @@ class _GameScreenState extends State<GameScreen>
     super.dispose();
   }
 
+  void _pauseGameSafely() {
+    _keyLeft = false;
+    _keyRight = false;
+    _keyDown = false;
+    _lastElapsed = Duration.zero;
+    if (_ticker.isActive) {
+      _ticker.stop();
+    }
+    _audio.stopAll();
+    if (_gameState == GameState.playing) {
+      setState(() => _gameState = GameState.paused);
+    }
+  }
+
+  void _resumeTickerSafely() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    _lastElapsed = Duration.zero;
+    if (!_ticker.isActive) {
+      _ticker.start();
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached) {
-      // Hentikan ticker, musik & reset input saat aplikasi di-minimize / layar mati
-      _keyLeft = false;
-      _keyRight = false;
-      _keyDown = false;
-      if (_ticker.isActive) {
-        _ticker.stop();
-      }
-      _audio.stopBgm();
-      if (_gameState == GameState.playing) {
-        setState(() => _gameState = GameState.paused);
-      }
-    } else if (state == AppLifecycleState.resumed) {
-      // Kembalikan mode layar penuh landscape & nyalakan ulang ticker dengan delta waktu bersih
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-      _lastElapsed = Duration.zero;
-      if (!_ticker.isActive) {
-        _ticker.start();
-      }
-      if (_gameState == GameState.playing) {
-        _audio.startBgm();
-      }
+    if (state != AppLifecycleState.resumed) {
+      _pauseGameSafely();
+    } else {
+      _resumeTickerSafely();
     }
   }
 
@@ -874,7 +868,6 @@ class _GameScreenState extends State<GameScreen>
       hp: bossHp,
     ));
 
-    // --- DUNIA BAWAH TANAH ---
     const double ugWidth = 2300;
     final WorldZone underground = WorldZone(isUnderground: true, width: ugWidth)
       ..exitPortal = const Rect.fromLTWH(ugWidth - 190, 120, 68, 90)
@@ -1151,43 +1144,8 @@ class _GameScreenState extends State<GameScreen>
   }
 
   // ==========================================================================
-  // GAME LOOP UPDATE & AUTO-PAUSE LIFECYCLE ANDROID 12+
+  // GAME LOOP UPDATE
   // ==========================================================================
-  void _pauseGameSafely() {
-    _keyLeft = false;
-    _keyRight = false;
-    _keyDown = false;
-    _lastElapsed = Duration.zero;
-    if (_ticker.isActive) {
-      _ticker.stop();
-    }
-    _audio.stopAll();
-    if (_gameState == GameState.playing) {
-      setState(() => _gameState = GameState.paused);
-    }
-  }
-
-  void _resumeTickerSafely() {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
-    _lastElapsed = Duration.zero;
-    if (!_ticker.isActive) {
-      _ticker.start();
-    }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
-      _pauseGameSafely();
-    } else {
-      _resumeTickerSafely();
-    }
-  }
-
   void _onTick(Duration elapsed) {
     if (!mounted) return;
     if (_lastElapsed == Duration.zero) {
@@ -1196,7 +1154,6 @@ class _GameScreenState extends State<GameScreen>
     }
     final double rawDt = (elapsed - _lastElapsed).inMicroseconds / 1000000.0;
     _lastElapsed = elapsed;
-    // Abaikan lonjakan frame saat kembali dari background agar tidak lag/freeze
     if (rawDt > 0.25) return;
     final double dt = math.min(0.033, math.max(0.001, rawDt));
 
@@ -1224,7 +1181,6 @@ class _GameScreenState extends State<GameScreen>
       if (_player.attackTimer <= 0) _player.attackHitSet.clear();
     }
 
-    // Merunduk (Crouch / Turun)
     final bool wantsCrouch = _keyDown && _player.onGround;
     if (wantsCrouch && !_player.isCrouching) {
       _player.isCrouching = true;
@@ -1243,7 +1199,6 @@ class _GameScreenState extends State<GameScreen>
       }
     }
 
-    // Gerak Horizontal (Halus & responsif tanpa efek licin berlebih)
     final double targetVx = _keyLeft
         ? -(_player.isCrouching ? 2.8 : 5.4)
         : _keyRight
@@ -1262,13 +1217,11 @@ class _GameScreenState extends State<GameScreen>
       _player.vx = 0;
     }
 
-    // Efek suara langkah kaki saat berlari/berjalan di tanah
     if (_player.onGround && _player.vx.abs() > 1.8 && _player.stepSoundTimer <= 0) {
       _player.stepSoundTimer = _player.vx.abs() > 3.8 ? 0.22 : 0.30;
       _audio.playSfx('step');
     }
 
-    // Masuk / Keluar Dunia Bawah Tanah melalui Pipa
     if (_player.portalCooldown <= 0) {
       if (!_activeZone.isUnderground &&
           _keyDown &&
@@ -1285,7 +1238,6 @@ class _GameScreenState extends State<GameScreen>
       }
     }
 
-    // Checkpoint Bendera
     if (!_activeZone.isUnderground &&
         !_levelData.checkpointActivated &&
         _overlapRects(_player.x, _player.y, _player.w, _player.h,
@@ -1297,7 +1249,6 @@ class _GameScreenState extends State<GameScreen>
       _spawnFloatingText(_levelData.checkpoint.left + 24, _levelData.checkpoint.top - 10, 'SAVE!', const Color(0xFF4ADE80));
     }
 
-    // Gravitasi & Kolisi Solid
     final bool wasGround = _player.onGround;
     _player.vy = math.min(15.0, _player.vy + 0.62);
 
@@ -1307,7 +1258,6 @@ class _GameScreenState extends State<GameScreen>
       _player.x = _activeZone.width - _player.w;
     }
 
-    // Gerbang Boss Terkunci
     if (!_activeZone.isUnderground &&
         !_levelData.gateUnlocked &&
         _overlapRects(_player.x, _player.y, _player.w, _player.h,
@@ -1317,8 +1267,11 @@ class _GameScreenState extends State<GameScreen>
 
     for (final s in _activeZone.solids) {
       if (_overlapRects(_player.x, _player.y, _player.w, _player.h, s.x, s.y, s.w, s.h)) {
-        if (_player.vx > 0) _player.x = s.x - _player.w;
-        else if (_player.vx < 0) _player.x = s.x + s.w;
+        if (_player.vx > 0) {
+          _player.x = s.x - _player.w;
+        } else if (_player.vx < 0) {
+          _player.x = s.x + s.w;
+        }
       }
     }
 
@@ -1351,7 +1304,6 @@ class _GameScreenState extends State<GameScreen>
       }
     }
 
-    // Jatuh ke Jurang
     if (_player.y > worldViewH + 50) {
       _damagePlayer(1, ignoreShield: true);
       if (_player.lives > 0) {
@@ -1367,7 +1319,6 @@ class _GameScreenState extends State<GameScreen>
       }
     }
 
-    // Pose Animasi Karakter
     _player.animTime += dt;
     if (_player.invulnTimer > 0.75) {
       _player.pose = 'kena_hit';
@@ -1389,7 +1340,6 @@ class _GameScreenState extends State<GameScreen>
       _player.pose = 'diam';
     }
 
-    // Hitbox Serang Tebasan Biru
     if (_player.attackTimer > 0) {
       final double range = _player.weaponLevel >= 2 ? 58 : 48;
       final double sx = _player.facing == 1 ? _player.x + _player.w - 4 : _player.x - range + 4;
@@ -1411,7 +1361,6 @@ class _GameScreenState extends State<GameScreen>
       }
     }
 
-    // Proyektil
     for (int i = _projectiles.length - 1; i >= 0; i--) {
       final pr = _projectiles[i];
       pr.x += pr.vx;
@@ -1460,7 +1409,6 @@ class _GameScreenState extends State<GameScreen>
       if (remove) _projectiles.removeAt(i);
     }
 
-    // Item Koleksi & Upgrade
     for (int i = _activeZone.items.length - 1; i >= 0; i--) {
       final it = _activeZone.items[i];
       if (!_overlapRects(_player.x, _player.y, _player.w, _player.h, it.x, it.y, it.w, it.h)) continue;
@@ -1500,14 +1448,12 @@ class _GameScreenState extends State<GameScreen>
       _activeZone.items.removeAt(i);
     }
 
-    // Jebakan
     for (final hz in _activeZone.hazards) {
       if (_overlapRects(_player.x, _player.y, _player.w, _player.h, hz.x + 4, hz.y + 4, hz.w - 8, hz.h - 4)) {
         _damagePlayer(1);
       }
     }
 
-    // AI Musuh & Boss
     final rng = math.Random();
     for (int i = _activeZone.enemies.length - 1; i >= 0; i--) {
       final e = _activeZone.enemies[i];
@@ -1587,7 +1533,6 @@ class _GameScreenState extends State<GameScreen>
       }
     }
 
-    // Update Partikel
     for (int i = _particles.length - 1; i >= 0; i--) {
       final pt = _particles[i];
       pt.x += pt.vx;
@@ -1597,7 +1542,6 @@ class _GameScreenState extends State<GameScreen>
       if (pt.life <= 0) _particles.removeAt(i);
     }
 
-    // Update Gelombang Kejut (Shockwave)
     for (int i = _shockwaves.length - 1; i >= 0; i--) {
       final sw = _shockwaves[i];
       sw.life -= dt;
@@ -1606,7 +1550,6 @@ class _GameScreenState extends State<GameScreen>
       if (sw.life <= 0) _shockwaves.removeAt(i);
     }
 
-    // Update Teks Melayang
     for (int i = _floatingTexts.length - 1; i >= 0; i--) {
       final ft = _floatingTexts[i];
       ft.y += ft.vy * dt;
@@ -1614,7 +1557,6 @@ class _GameScreenState extends State<GameScreen>
       if (ft.life <= 0) _floatingTexts.removeAt(i);
     }
 
-    // Kamera mengikuti karakter
     final double targetCam = _player.x - _lastViewW * 0.32;
     _cameraX += (targetCam - _cameraX) * 0.14;
     _cameraX = _cameraX.clamp(0.0, math.max(0.0, _activeZone.width - _lastViewW));
@@ -1716,76 +1658,80 @@ class _GameScreenState extends State<GameScreen>
         focusNode: _focusNode,
         autofocus: true,
         onKeyEvent: (event) {
-        if (isDown && (key == LogicalKeyboardKey.keyZ || key == LogicalKeyboardKey.keyJ)) _onAttackPressed();
-        if (isDown && (key == LogicalKeyboardKey.keyX || key == LogicalKeyboardKey.keyK)) _onShootPressed();
-        if (isDown && (key == LogicalKeyboardKey.keyC || key == LogicalKeyboardKey.keyL)) _onShieldPressed();
-      },
-      child: Scaffold(
-        backgroundColor: const Color(0xFF0F172A),
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final double aspect = constraints.maxWidth / math.max(1, constraints.maxHeight);
-            final double viewH = aspect < 1 ? 620.0 : worldViewH;
-            _lastViewW = viewH * aspect;
+          final isDown = event is KeyDownEvent;
+          final key = event.logicalKey;
+          if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.keyA) _keyLeft = isDown;
+          if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.keyD) _keyRight = isDown;
+          if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.keyS) _keyDown = isDown;
+          if (isDown && (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.keyW || key == LogicalKeyboardKey.space)) {
+            _onJumpPressed();
+          }
+          if (isDown && (key == LogicalKeyboardKey.keyZ || key == LogicalKeyboardKey.keyJ)) _onAttackPressed();
+          if (isDown && (key == LogicalKeyboardKey.keyX || key == LogicalKeyboardKey.keyK)) _onShootPressed();
+          if (isDown && (key == LogicalKeyboardKey.keyC || key == LogicalKeyboardKey.keyL)) _onShieldPressed();
+        },
+        child: Scaffold(
+          backgroundColor: const Color(0xFF0F172A),
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final double aspect = constraints.maxWidth / math.max(1, constraints.maxHeight);
+              final double viewH = aspect < 1 ? 620.0 : worldViewH;
+              _lastViewW = viewH * aspect;
 
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                // 1. Kanvas Permainan Utama
-                CustomPaint(
-                  painter: WorldPainter(
-                    levelCfg: _levelCfg,
-                    levelData: _levelData,
-                    activeZone: _activeZone,
-                    player: _player,
-                    projectiles: _projectiles,
-                    particles: _particles,
-                    shockwaves: _shockwaves,
-                    floatingTexts: _floatingTexts,
-                    missionProgress: _missionProgress,
-                    cameraX: _cameraX,
-                    time: _globalTime,
-                    screenShake: _screenShake,
-                    viewH: viewH,
-                    viewW: _lastViewW,
-                  ),
-                ),
-
-                // 2. HUD Minimalis Atas
-                if (_gameState != GameState.menu)
-                  SafeArea(
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        child: _buildTopHud(),
-                      ),
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  CustomPaint(
+                    painter: WorldPainter(
+                      levelCfg: _levelCfg,
+                      levelData: _levelData,
+                      activeZone: _activeZone,
+                      player: _player,
+                      projectiles: _projectiles,
+                      particles: _particles,
+                      shockwaves: _shockwaves,
+                      floatingTexts: _floatingTexts,
+                      missionProgress: _missionProgress,
+                      cameraX: _cameraX,
+                      time: _globalTime,
+                      screenShake: _screenShake,
+                      viewH: viewH,
+                      viewW: _lastViewW,
                     ),
                   ),
 
-                // 3. Kontrol Stik Virtual (Kiri: Touch Round Transparan, Kanan: Solid Melebar)
-                if (_gameState == GameState.playing)
-                  SafeArea(
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),
-                        child: _buildTouchControls(),
+                  if (_gameState != GameState.menu)
+                    SafeArea(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          child: _buildTopHud(),
+                        ),
                       ),
                     ),
-                  ),
 
-                // 4. Menu Utama Super Simpel
-                if (_gameState == GameState.menu) _buildMainMenu(),
+                  if (_gameState == GameState.playing)
+                    SafeArea(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),
+                          child: _buildTouchControls(),
+                        ),
+                      ),
+                    ),
 
-                // 5. Pop-Up Modal (Jeda / Victory / Game Over)
-                if (_gameState == GameState.paused ||
-                    _gameState == GameState.victory ||
-                    _gameState == GameState.gameOver)
-                  _buildModalOverlay(),
-              ],
-            );
-          },
+                  if (_gameState == GameState.menu) _buildMainMenu(),
+
+                  if (_gameState == GameState.paused ||
+                      _gameState == GameState.victory ||
+                      _gameState == GameState.gameOver)
+                    _buildModalOverlay(),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -1989,7 +1935,6 @@ class _GameScreenState extends State<GameScreen>
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        // Kontrol Touch Round Analog Kiri TRANSPARAN (hanya garis lingkaran tipis & kenop transparan)
         _TouchRoundPad(
           width: 176,
           height: 132,
@@ -2000,7 +1945,6 @@ class _GameScreenState extends State<GameScreen>
           },
         ),
 
-        // Cluster Aksi Kanan solid (tidak transparan), melebar & digeser ke kiri
         SizedBox(
           width: 210,
           height: 136,
@@ -2281,3 +2225,1132 @@ class _GameScreenState extends State<GameScreen>
 // ============================================================================
 // KOMPONEN WIDGET TOMBOL VIRTUAL & TOUCH ROUND ANALOG KIRI TRANSPARAN
 // ============================================================================
+class _HudIconButton extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final VoidCallback onTap;
+
+  const _HudIconButton({
+    required this.icon,
+    required this.iconColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: const Color(0xCC0F172A),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFF475569)),
+        ),
+        child: Icon(icon, color: iconColor, size: 19),
+      ),
+    );
+  }
+}
+
+class _TouchRoundPad extends StatefulWidget {
+  final double width;
+  final double height;
+  final void Function(bool left, bool right, bool down) onDirectionChanged;
+
+  const _TouchRoundPad({
+    required this.width,
+    required this.height,
+    required this.onDirectionChanged,
+  });
+
+  @override
+  State<_TouchRoundPad> createState() => _TouchRoundPadState();
+}
+
+class _TouchRoundPadState extends State<_TouchRoundPad> {
+  Offset _knobOffset = Offset.zero;
+  bool _isTouching = false;
+
+  void _updateTouch(Offset localPos) {
+    final center = Offset(widget.width / 2, widget.height / 2);
+    final delta = localPos - center;
+    final maxRx = (widget.width / 2) - 26;
+    final maxRy = (widget.height / 2) - 24;
+
+    final clampedX = delta.dx.clamp(-maxRx, maxRx);
+    final clampedY = delta.dy.clamp(-maxRy, maxRy);
+
+    setState(() {
+      _isTouching = true;
+      _knobOffset = Offset(clampedX, clampedY);
+    });
+
+    final bool left = clampedX < -16;
+    final bool right = clampedX > 16;
+    final bool down = clampedY > 22;
+    widget.onDirectionChanged(left, right, down);
+  }
+
+  void _resetTouch() {
+    setState(() {
+      _isTouching = false;
+      _knobOffset = Offset.zero;
+    });
+    widget.onDirectionChanged(false, false, false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (e) => _updateTouch(e.localPosition),
+      onPointerMove: (e) => _updateTouch(e.localPosition),
+      onPointerUp: (_) => _resetTouch(),
+      onPointerCancel: (_) => _resetTouch(),
+      child: Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: BoxDecoration(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(widget.height / 2),
+          border: Border.all(
+            color: _isTouching ? const Color(0x99FACC15) : const Color(0x55FFFFFF),
+            width: 2.0,
+          ),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned(
+              left: 14,
+              child: Icon(
+                Icons.chevron_left_rounded,
+                color: _knobOffset.dx < -16 ? const Color(0xCCFACC15) : const Color(0x55FFFFFF),
+                size: 28,
+              ),
+            ),
+            Positioned(
+              right: 14,
+              child: Icon(
+                Icons.chevron_right_rounded,
+                color: _knobOffset.dx > 16 ? const Color(0xCCFACC15) : const Color(0x55FFFFFF),
+                size: 28,
+              ),
+            ),
+            Positioned(
+              bottom: 8,
+              child: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: _knobOffset.dy > 22 ? const Color(0xCCFACC15) : const Color(0x55FFFFFF),
+                size: 26,
+              ),
+            ),
+            Transform.translate(
+              offset: _knobOffset,
+              child: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _isTouching ? const Color(0x22FACC15) : Colors.transparent,
+                  border: Border.all(
+                    color: _isTouching ? const Color(0xCCFACC15) : const Color(0x77FFFFFF),
+                    width: 2.0,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VirtualStickButton extends StatefulWidget {
+  final double size;
+  final Color color;
+  final Color borderColor;
+  final IconData icon;
+  final double iconSize;
+  final VoidCallback onDown;
+  final VoidCallback onUp;
+
+  const _VirtualStickButton({
+    required this.size,
+    required this.color,
+    required this.borderColor,
+    required this.icon,
+    required this.iconSize,
+    required this.onDown,
+    required this.onUp,
+  });
+
+  @override
+  State<_VirtualStickButton> createState() => _VirtualStickButtonState();
+}
+
+class _VirtualStickButtonState extends State<_VirtualStickButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) {
+        if (!_pressed) {
+          setState(() => _pressed = true);
+          widget.onDown();
+        }
+      },
+      onPointerUp: (_) {
+        if (_pressed) {
+          setState(() => _pressed = false);
+          widget.onUp();
+        }
+      },
+      onPointerCancel: (_) {
+        if (_pressed) {
+          setState(() => _pressed = false);
+          widget.onUp();
+        }
+      },
+      child: AnimatedScale(
+        scale: _pressed ? 0.90 : 1.0,
+        duration: const Duration(milliseconds: 60),
+        child: Container(
+          width: widget.size,
+          height: widget.size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: _pressed
+                ? Color.lerp(widget.color, Colors.white, 0.25)
+                : widget.color,
+            border: Border.all(
+              color: widget.borderColor,
+              width: 3,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x88000000),
+                offset: Offset(0, 4),
+                blurRadius: 8,
+              ),
+            ],
+          ),
+          child: Icon(
+            widget.icon,
+            color: Colors.white,
+            size: widget.iconSize,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ModalActionButton extends StatelessWidget {
+  final Color color;
+  final Color borderColor;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _ModalActionButton({
+    required this.color,
+    required this.borderColor,
+    required this.icon,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ElevatedButton(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: color,
+        foregroundColor: Colors.white,
+        minimumSize: const Size(68, 56),
+        padding: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: borderColor, width: 2.5),
+        ),
+        elevation: 4,
+      ),
+      onPressed: onTap,
+      child: Icon(icon, size: 32),
+    );
+  }
+}
+
+// ============================================================================
+// CUSTOM PAINTER DUNIA, KARAKTER, MUSUH, BOSS, EFEK & OBJEK
+// ============================================================================
+class HeroPreviewPainter extends CustomPainter {
+  final double time;
+  HeroPreviewPainter({required this.time});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final dummy = PlayerState()
+      ..x = size.width / 2 - 19
+      ..y = size.height - 62
+      ..w = 38
+      ..h = 56
+      ..facing = 1
+      ..pose = 'victory'
+      ..animTime = time;
+    WorldPainter.drawHeroSprite(canvas, dummy, time);
+  }
+
+  @override
+  bool shouldRepaint(covariant HeroPreviewPainter oldDelegate) => true;
+}
+
+class WorldPainter extends CustomPainter {
+  final LevelConfig levelCfg;
+  final LevelData levelData;
+  final WorldZone activeZone;
+  final PlayerState player;
+  final List<GameProjectile> projectiles;
+  final List<GameParticle> particles;
+  final List<ShockwaveEffect> shockwaves;
+  final List<FloatingEffectText> floatingTexts;
+  final Map<String, int> missionProgress;
+  final double cameraX;
+  final double time;
+  final double screenShake;
+  final double viewH;
+  final double viewW;
+
+  WorldPainter({
+    required this.levelCfg,
+    required this.levelData,
+    required this.activeZone,
+    required this.player,
+    required this.projectiles,
+    required this.particles,
+    required this.shockwaves,
+    required this.floatingTexts,
+    required this.missionProgress,
+    required this.cameraX,
+    required this.time,
+    required this.screenShake,
+    required this.viewH,
+    required this.viewW,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double renderScale = size.height / viewH;
+    final double offsetY = viewH - 540.0;
+    final rng = math.Random(42);
+
+    canvas.save();
+    canvas.scale(renderScale, renderScale);
+
+    if (screenShake > 0) {
+      canvas.translate(
+        (math.sin(time * 90) * 0.5) * screenShake,
+        (math.cos(time * 85) * 0.5) * screenShake,
+      );
+    }
+
+    final bool isUG = activeZone.isUnderground;
+
+    // 1. Langit atau Latar Gua Bawah Tanah
+    final Rect bgRect = Rect.fromLTWH(0, 0, viewW, viewH);
+    final Paint bgPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: isUG
+            ? const [Color(0xFF090D16), Color(0xFF1E293B)]
+            : [levelCfg.theme.skyTop, levelCfg.theme.skyBottom],
+      ).createShader(bgRect);
+    canvas.drawRect(bgRect, bgPaint);
+
+    // 2. Dekorasi Parallax (Kristal Bawah Tanah / Awan)
+    if (isUG) {
+      for (int i = 0; i < 8; i++) {
+        final double gx = ((i * 290.0 - cameraX * 0.25) % (viewW + 200));
+        final double gy = 130.0 + (i % 3) * 85.0;
+        final Path crystal = Path()
+          ..moveTo(gx, gy - 26)
+          ..lineTo(gx + 14, gy)
+          ..lineTo(gx, gy + 26)
+          ..lineTo(gx - 14, gy)
+          ..close();
+        canvas.drawPath(
+          crystal,
+          Paint()..color = i % 2 == 0 ? const Color(0x2838BDF8) : const Color(0x28A855F7),
+        );
+      }
+    } else {
+      final Paint cloudPaint = Paint()..color = const Color(0xD2FFFFFF);
+      for (int i = 0; i < 7; i++) {
+        final double cx = ((i * 330.0 - cameraX * 0.16 + time * 10.0) % (viewW + 280.0)) - 140.0;
+        final double cy = 55.0 + (i % 3) * 42.0;
+        canvas.drawCircle(Offset(cx, cy), 22, cloudPaint);
+        canvas.drawCircle(Offset(cx + 20, cy - 7), 28, cloudPaint);
+        canvas.drawCircle(Offset(cx + 44, cy), 20, cloudPaint);
+      }
+    }
+
+    canvas.translate(0, offsetY);
+
+    // 3. Bukit Parallax
+    if (!isUG) {
+      final Paint hillPaint = Paint()..color = levelCfg.theme.hillColor.withAlpha(110);
+      final int hillCount = (viewW / 240).ceil() + 3;
+      for (int i = -1; i < hillCount; i++) {
+        final double hx = i * 240.0 - (cameraX * 0.32) % 240.0;
+        canvas.drawArc(
+          Rect.fromCenter(center: Offset(hx + 120, 470), width: 300, height: 300),
+          math.pi,
+          math.pi,
+          true,
+          hillPaint,
+        );
+      }
+    }
+
+    // 4. Dunia Game (Kamera Scroll)
+    canvas.save();
+    canvas.translate(-cameraX.floorToDouble(), 0);
+
+    if (!isUG) {
+      _drawPortalPipe(canvas, levelData.portalIn, false);
+      _drawCheckpoint(canvas, levelData.checkpoint, levelData.checkpointActivated);
+      _drawBossGate(canvas, levelData.gate, levelData.gateUnlocked);
+    } else if (activeZone.exitPortal != null) {
+      _drawPortalPipe(canvas, activeZone.exitPortal!, true);
+    }
+
+    for (final s in activeZone.solids) {
+      if (s.x + s.w < cameraX - 60 || s.x > cameraX + viewW + 60) continue;
+      _drawBlock(canvas, s, isUG);
+    }
+
+    for (final hz in activeZone.hazards) {
+      if (hz.x + hz.w < cameraX - 60 || hz.x > cameraX + viewW + 60) continue;
+      _drawHazard(canvas, hz);
+    }
+
+    for (final it in activeZone.items) {
+      if (it.x + it.w < cameraX - 60 || it.x > cameraX + viewW + 60) continue;
+      _drawItem(canvas, it);
+    }
+
+    for (final e in activeZone.enemies) {
+      if (e.x + e.w < cameraX - 160 || e.x > cameraX + viewW + 160) continue;
+      _drawEnemy(canvas, e);
+    }
+
+    // Proyektil + Jejak Cahaya
+    for (final pr in projectiles) {
+      final bool isBoss = pr.owner == 'boss';
+      final double cx = pr.x + pr.w / 2;
+      final double cy = pr.y + pr.h / 2;
+      canvas.drawCircle(
+        Offset(cx - pr.vx * 1.4, cy),
+        isBoss ? 8 : 5,
+        Paint()..color = (isBoss ? const Color(0xFFEF4444) : const Color(0xFFF97316)).withAlpha(110),
+      );
+      _drawCircle(canvas, cx, cy, isBoss ? 12 : 8, isBoss ? const Color(0xFFDC2626) : const Color(0xFFF97316));
+      _drawCircle(canvas, cx, cy, isBoss ? 6 : 4, const Color(0xFFFEF08A), strokeWidth: 0);
+    }
+
+    // Karakter Utama
+    drawHeroSprite(canvas, player, time);
+
+    // Gelombang Kejut (Shockwaves)
+    for (final sw in shockwaves) {
+      final double alpha = (sw.life / sw.maxLife).clamp(0.0, 1.0);
+      canvas.drawCircle(
+        Offset(sw.x, sw.y),
+        sw.radius,
+        Paint()
+          ..color = sw.color.withAlpha((alpha * 220).round())
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.5 * alpha,
+      );
+    }
+
+    // Partikel (Lingkaran & Bintang Berkilau)
+    for (final pt in particles) {
+      final double alpha = (pt.life / pt.maxLife).clamp(0.0, 1.0);
+      final Paint pPaint = Paint()..color = pt.color.withAlpha((alpha * 255).round());
+      if (pt.isStar) {
+        _drawStarShape(canvas, pt.x, pt.y, pt.r * 1.5, pt.r * 0.65, pPaint);
+      } else {
+        canvas.drawCircle(Offset(pt.x, pt.y), pt.r, pPaint);
+      }
+    }
+
+    // Teks Efek Melayang (+1, -2, SHIELD!, dll)
+    for (final ft in floatingTexts) {
+      final double alpha = (ft.life / ft.maxLife).clamp(0.0, 1.0);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: ft.text,
+          style: TextStyle(
+            color: ft.color.withAlpha((alpha * 255).round()),
+            fontSize: 13,
+            fontWeight: FontWeight.w900,
+            shadows: [
+              Shadow(color: const Color(0xFF0F172A).withAlpha((alpha * 230).round()), offset: const Offset(1, 1), blurRadius: 2),
+            ],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(ft.x - tp.width / 2, ft.y));
+    }
+
+    rng.nextDouble();
+    canvas.restore();
+    canvas.restore();
+  }
+
+  static void _drawStarShape(Canvas c, double cx, double cy, double outerR, double innerR, Paint paint) {
+    final Path star = Path();
+    for (int i = 0; i < 5; i++) {
+      final double a1 = (i * 2 * math.pi) / 5 - math.pi / 2;
+      final double a2 = a1 + math.pi / 5;
+      if (i == 0) {
+        star.moveTo(cx + math.cos(a1) * outerR, cy + math.sin(a1) * outerR);
+      } else {
+        star.lineTo(cx + math.cos(a1) * outerR, cy + math.sin(a1) * outerR);
+      }
+      star.lineTo(cx + math.cos(a2) * innerR, cy + math.sin(a2) * innerR);
+    }
+    star.close();
+    c.drawPath(star, paint);
+  }
+
+  static void _drawCircle(Canvas c, double x, double y, double r, Color fill,
+      {Color stroke = const Color(0xFF1E1B18), double strokeWidth = 2.5}) {
+    c.drawCircle(Offset(x, y), r, Paint()..color = fill);
+    if (strokeWidth > 0) {
+      c.drawCircle(
+        Offset(x, y),
+        r,
+        Paint()
+          ..color = stroke
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth,
+      );
+    }
+  }
+
+  static void _drawRoundRect(Canvas c, double x, double y, double w, double h, double r, Color fill,
+      {Color stroke = const Color(0xFF1E1B18), double strokeWidth = 2.5}) {
+    final RRect rr = RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r));
+    c.drawRRect(rr, Paint()..color = fill);
+    if (strokeWidth > 0) {
+      c.drawRRect(
+        rr,
+        Paint()
+          ..color = stroke
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth,
+      );
+    }
+  }
+
+  static void drawHeroSprite(Canvas c, PlayerState p, double time) {
+    c.save();
+    final double cx = p.x + p.w / 2;
+    final double by = p.y + p.h;
+    c.translate(cx, by);
+
+    if (p.shieldActiveTimer > 0 && p.pose != 'mati') {
+      final double pulse = math.sin(time * 12) * 3;
+      c.drawCircle(const Offset(0, -34), 44 + pulse, Paint()..color = const Color(0x3D38BDF8));
+      c.drawCircle(
+        const Offset(0, -34),
+        44 + pulse,
+        Paint()
+          ..color = const Color(0xFF38BDF8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3,
+      );
+    }
+
+    final double scale = p.isSuper ? 1.2 : 1.0;
+    c.scale(p.facing * scale, scale);
+
+    final String st = p.pose;
+    final double walkCycle = math.sin(p.animTime * 15);
+    final double runCycle = math.sin(p.animTime * 21);
+
+    double bodyY = -36;
+    double headY = -58;
+    double tilt = 0;
+
+    if (st == 'diam') {
+      bodyY += math.sin(time * 4) * 1.5;
+      headY += math.sin(time * 4) * 1.8;
+    } else if (st == 'jalan') {
+      bodyY += walkCycle.abs() * -2.5;
+      headY += walkCycle.abs() * -2.5;
+      tilt = 0.06;
+    } else if (st == 'lari') {
+      bodyY += runCycle.abs() * -3.5;
+      headY += runCycle.abs() * -3.5;
+      tilt = 0.16;
+    } else if (st == 'melompat' || st == 'lompat_ganda') {
+      tilt = -0.08;
+    } else if (st == 'turun') {
+      bodyY = -20;
+      headY = -38;
+      tilt = 0.24;
+    } else if (st == 'serang') {
+      tilt = 0.22;
+    } else if (st == 'kena_hit') {
+      tilt = -0.24;
+    } else if (st == 'mati') {
+      _drawRoundRect(c, -34, -14, 22, 12, 5, const Color(0xFF6B3E26));
+      _drawRoundRect(c, -22, -16, 24, 14, 5, const Color(0xFF2563EB));
+      _drawRoundRect(c, -10, -28, 22, 16, 6, const Color(0xFF7C4A2D));
+      _drawRoundRect(c, -6, -20, 26, 16, 6, const Color(0xFFF8FAFC));
+      _drawCircle(c, 20, -16, 15, const Color(0xFFFED7AA));
+      _drawRoundRect(c, 6, -24, 28, 6, 3, const Color(0xFFEF4444));
+      c.drawOval(
+        Rect.fromCenter(center: Offset(20, -42 + math.sin(time * 6) * 2), width: 28, height: 8),
+        Paint()
+          ..color = const Color(0xFFFACC15)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3,
+      );
+      c.restore();
+      return;
+    }
+
+    if (st == 'lompat_ganda') {
+      final Paint windPaint = Paint()
+        ..color = const Color(0xFF38BDF8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3;
+      c.drawArc(Rect.fromCircle(center: const Offset(-6, 4), radius: 14), 0.2, math.pi - 0.4, false, windPaint);
+      c.drawArc(Rect.fromCircle(center: const Offset(8, 8), radius: 11), 0.2, math.pi - 0.4, false, windPaint);
+    }
+
+    if (st == 'turun') {
+      final Paint dustPaint = Paint()..color = const Color(0xD8E2E8F0);
+      c.drawCircle(const Offset(-16, -4), 6, dustPaint);
+      c.drawCircle(const Offset(16, -4), 6, dustPaint);
+    }
+
+    final double wave = math.sin(time * 12) * 4;
+    final Path ribbon = Path()
+      ..moveTo(-12, headY - 4)
+      ..quadraticBezierTo(-26, headY - 10 + wave, -34, headY - 2 + wave)
+      ..lineTo(-28, headY + 4 + wave)
+      ..quadraticBezierTo(-20, headY, -12, headY + 1)
+      ..close();
+    c.drawPath(ribbon, Paint()..color = const Color(0xFFEF4444));
+    c.drawPath(
+      ribbon,
+      Paint()
+        ..color = const Color(0xFF1E1B18)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
+
+    c.save();
+    c.rotate(tilt);
+
+    _drawRoundRect(c, -22, bodyY - 2, 16, 22, 6, const Color(0xFF7C4A2D));
+    _drawRoundRect(c, -20, bodyY + 5, 12, 10, 3, const Color(0xFF5C341E), strokeWidth: 1.8);
+
+    double legBX = -6, legBY = -18, legFX = 4, legFY = -18;
+    if (st == 'jalan' || st == 'lari') {
+      final double sw = (st == 'lari' ? runCycle : walkCycle) * 10;
+      legBX = -4 - sw;
+      legFX = 2 + sw;
+      legBY = -18 - math.max(0, -sw * 0.3);
+      legFY = -18 - math.max(0, sw * 0.3);
+    } else if (st == 'melompat' || st == 'lompat_ganda') {
+      legBX = -10;
+      legBY = -14;
+      legFX = 8;
+      legFY = -22;
+    } else if (st == 'victory') {
+      legFX = 10;
+      legFY = -22;
+    }
+
+    _drawRoundRect(c, legBX - 5, legBY, 11, 12, 4, const Color(0xFF1D4ED8));
+    _drawRoundRect(c, legBX - 6, legBY + 9, 15, 9, 4, const Color(0xFF6B3E26));
+
+    _drawRoundRect(c, -11, bodyY, 22, 22, 6, const Color(0xFF6B3E26));
+    _drawRoundRect(c, -10, bodyY, 20, 19, 5, const Color(0xFFF8FAFC));
+    _drawRoundRect(c, -11, bodyY + 17, 22, 6, 2, const Color(0xFF5C341E));
+    _drawRoundRect(c, 1, bodyY + 16, 7, 8, 2, const Color(0xFFFACC15), strokeWidth: 2);
+
+    _drawRoundRect(c, legFX - 5, legFY, 12, 12, 4, const Color(0xFF2563EB));
+    _drawRoundRect(c, legFX - 5, legFY + 9, 16, 9, 4, const Color(0xFF7C4A2D));
+
+    _drawRoundRect(c, -12, bodyY - 4, 24, 8, 4, const Color(0xFFEF4444));
+
+    _drawCircle(c, 1, headY, 16, const Color(0xFFFED7AA));
+    _drawCircle(c, -13, headY + 2, 4.5, const Color(0xFFFDBA74), strokeWidth: 2);
+
+    if (st == 'kena_hit') {
+      final Path eyeX = Path()
+        ..moveTo(4, headY - 3)
+        ..lineTo(9, headY)
+        ..lineTo(4, headY + 3);
+      c.drawPath(
+        eyeX,
+        Paint()
+          ..color = const Color(0xFF1E1B18)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5,
+      );
+      _drawCircle(c, 8, headY + 8, 4, const Color(0xFFEF4444), strokeWidth: 2);
+    } else {
+      final Paint eyePaint = Paint()..color = const Color(0xFF1E1B18);
+      c.drawOval(Rect.fromCenter(center: Offset(5, headY - 1), width: 5.2, height: 8.4), eyePaint);
+      c.drawOval(Rect.fromCenter(center: Offset(12, headY - 1), width: 4.8, height: 8.0), eyePaint);
+      final Paint shinePaint = Paint()..color = Colors.white;
+      c.drawCircle(Offset(5.8, headY - 2.5), 1.2, shinePaint);
+      c.drawCircle(Offset(12.8, headY - 2.5), 1.1, shinePaint);
+
+      if (st == 'melompat' || st == 'victory' || st == 'lari') {
+        c.drawArc(Rect.fromCircle(center: Offset(8, headY + 6), radius: 4.5), 0, math.pi, true, Paint()..color = const Color(0xFFEF4444));
+        c.drawArc(
+          Rect.fromCircle(center: Offset(8, headY + 6), radius: 4.5),
+          0,
+          math.pi,
+          true,
+          Paint()
+            ..color = const Color(0xFF1E1B18)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2,
+        );
+      } else {
+        c.drawArc(
+          Rect.fromCircle(center: Offset(8, headY + 5), radius: 4),
+          0.15,
+          math.pi - 0.3,
+          false,
+          Paint()
+            ..color = const Color(0xFF1E1B18)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2,
+        );
+      }
+    }
+
+    _drawRoundRect(c, -15, headY - 10, 32, 6.5, 3, const Color(0xFFEF4444));
+    final Path hair = Path()
+      ..moveTo(-16, headY - 6)
+      ..lineTo(-22, headY - 15)
+      ..lineTo(-12, headY - 17)
+      ..lineTo(-14, headY - 27)
+      ..lineTo(-2, headY - 22)
+      ..lineTo(5, headY - 31)
+      ..lineTo(11, headY - 21)
+      ..lineTo(22, headY - 25)
+      ..lineTo(18, headY - 14)
+      ..lineTo(24, headY - 9)
+      ..lineTo(14, headY - 7)
+      ..quadraticBezierTo(0, headY - 12, -16, headY - 6)
+      ..close();
+    c.drawPath(hair, Paint()..color = const Color(0xFF5C2D16));
+    c.drawPath(
+      hair,
+      Paint()
+        ..color = const Color(0xFF1E1B18)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
+
+    if (st == 'tembak') {
+      _drawRoundRect(c, 2, bodyY + 2, 16, 8, 4, const Color(0xFFFED7AA));
+      _drawRoundRect(c, 15, bodyY + 1, 12, 7, 2, p.weaponLevel >= 2 ? const Color(0xFFDC2626) : const Color(0xFF475569));
+      if (p.shootFlashTimer > 0) {
+        c.drawOval(Rect.fromCenter(center: Offset(36, bodyY + 4), width: 24, height: 12), Paint()..color = const Color(0xFFF97316));
+        c.drawOval(Rect.fromCenter(center: Offset(33, bodyY + 4), width: 14, height: 7), Paint()..color = const Color(0xFFFEF08A));
+      }
+    } else if (st == 'serang') {
+      _drawRoundRect(c, 4, bodyY + 4, 18, 8, 4, const Color(0xFFFED7AA));
+      _drawCircle(c, 22, bodyY + 8, 5, const Color(0xFF6B3E26));
+      final double slashR = p.weaponLevel >= 2 ? 40 : 34;
+      c.drawArc(
+        Rect.fromCircle(center: Offset(14, bodyY + 4), radius: slashR),
+        -1.0,
+        1.9,
+        false,
+        Paint()
+          ..color = p.weaponLevel >= 2 ? const Color(0xFF38BDF8) : const Color(0xFF0EA5E9)
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = p.weaponLevel >= 2 ? 10 : 8,
+      );
+      c.drawArc(
+        Rect.fromCircle(center: Offset(14, bodyY + 4), radius: slashR),
+        -0.9,
+        1.7,
+        false,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 3.5,
+      );
+    } else if (st == 'victory') {
+      _drawRoundRect(c, 4, bodyY - 18, 8, 20, 4, const Color(0xFFFED7AA));
+      _drawCircle(c, 8, bodyY - 20, 5.5, const Color(0xFF6B3E26));
+    } else {
+      final double armSwing = (st == 'jalan' || st == 'lari') ? -walkCycle * 5 : 0;
+      _drawRoundRect(c, -3 + armSwing, bodyY + 3, 9, 14, 4, const Color(0xFFFED7AA));
+      _drawCircle(c, 1.5 + armSwing, bodyY + 16, 4.5, const Color(0xFF6B3E26));
+    }
+
+    c.restore();
+    c.restore();
+  }
+
+  void _drawPortalPipe(Canvas c, Rect portal, bool isUnderground) {
+    final double cx = portal.left + portal.width / 2;
+    final double pulse = math.sin(time * 6) * 3;
+
+    if (!isUnderground) {
+      _drawRoundRect(c, portal.left + 6, portal.top + 16, portal.width - 12, portal.height - 16, 4, const Color(0xFF15803D));
+      _drawRoundRect(c, portal.left, portal.top, portal.width, 18, 6, const Color(0xFF22C55E));
+      c.drawRect(Rect.fromLTWH(portal.left + 12, portal.top + 3, portal.width - 24, 6), Paint()..color = const Color(0xFF0F172A));
+
+      final double ay = portal.top - 14 + pulse;
+      final Path arrow = Path()
+        ..moveTo(cx - 10, ay - 10)
+        ..lineTo(cx + 10, ay - 10)
+        ..lineTo(cx, ay + 2)
+        ..close();
+      c.drawPath(arrow, Paint()..color = const Color(0xFFFACC15));
+      c.drawPath(arrow, Paint()..color = const Color(0xFF1E1B18)..style = PaintingStyle.stroke..strokeWidth = 2);
+    } else {
+      _drawRoundRect(c, portal.left + 6, portal.top, portal.width - 12, portal.height - 16, 4, const Color(0xFF0284C7));
+      _drawRoundRect(c, portal.left, portal.top + portal.height - 18, portal.width, 18, 6, const Color(0xFF38BDF8));
+
+      final double ay = portal.top + portal.height + 16 - pulse;
+      final Path arrow = Path()
+        ..moveTo(cx - 10, ay + 8)
+        ..lineTo(cx + 10, ay + 8)
+        ..lineTo(cx, ay - 4)
+        ..close();
+      c.drawPath(arrow, Paint()..color = const Color(0xFFFEF08A));
+      c.drawPath(arrow, Paint()..color = const Color(0xFF1E1B18)..style = PaintingStyle.stroke..strokeWidth = 2);
+    }
+  }
+
+  void _drawCheckpoint(Canvas c, Rect cp, bool activated) {
+    _drawRoundRect(c, cp.left + 12, cp.top, 6, cp.height, 3, const Color(0xFFCBD5E1), strokeWidth: 2);
+    final double wave = math.sin(time * 8) * 3;
+    final Path flag = Path()
+      ..moveTo(cp.left + 18, cp.top + 4)
+      ..quadraticBezierTo(cp.left + 34, cp.top + 10 + wave, cp.left + 48, cp.top + 14)
+      ..lineTo(cp.left + 18, cp.top + 26)
+      ..close();
+    c.drawPath(flag, Paint()..color = activated ? const Color(0xFF22C55E) : const Color(0xFF94A3B8));
+    c.drawPath(flag, Paint()..color = const Color(0xFF1E1B18)..style = PaintingStyle.stroke..strokeWidth = 2.2);
+  }
+
+  void _drawBossGate(Canvas c, Rect gate, bool unlocked) {
+    final double cx = gate.left + gate.width / 2;
+    final double by = gate.top + gate.height;
+
+    _drawRoundRect(c, gate.left, gate.top, 18, gate.height, 5, const Color(0xFF475569));
+    _drawRoundRect(c, gate.left + gate.width - 18, gate.top, 18, gate.height, 5, const Color(0xFF475569));
+    _drawRoundRect(c, gate.left - 6, gate.top - 14, gate.width + 12, 22, 8, const Color(0xFF334155));
+
+    if (unlocked) {
+      final Rect inner = Rect.fromLTWH(gate.left + 18, gate.top + 8, gate.width - 36, gate.height - 8);
+      c.drawRect(
+        inner,
+        Paint()
+          ..shader = RadialGradient(
+            colors: const [Color(0xFFFEF08A), Color(0xFF10B981), Color(0x1A10B981)],
+          ).createShader(inner),
+      );
+    } else {
+      c.drawRect(
+        Rect.fromLTWH(gate.left + 18, gate.top + 8, gate.width - 36, gate.height - 8),
+        Paint()..color = const Color(0x40EF4444),
+      );
+      final Paint barPaint = Paint()
+        ..color = const Color(0xFF94A3B8)
+        ..strokeWidth = 4;
+      for (double bx = gate.left + 28; bx < gate.left + gate.width - 20; bx += 14) {
+        c.drawLine(Offset(bx, gate.top + 8), Offset(bx, by), barPaint);
+      }
+      _drawCircle(c, cx, by - 52, 16, const Color(0xFFFACC15));
+      _drawRoundRect(c, cx - 5, by - 55, 10, 9, 2, const Color(0xFF1E1B18), strokeWidth: 1);
+    }
+  }
+
+  void _drawBlock(Canvas c, GameBlock obj, bool isUnderground) {
+    if (obj.type == 'tanah') {
+      if (isUnderground) {
+        _drawRoundRect(c, obj.x, obj.y, obj.w, obj.h, 6, const Color(0xFF334155));
+        _drawRoundRect(c, obj.x - 1, obj.y - 1, obj.w + 2, 14, 6, const Color(0xFF0EA5E9));
+      } else {
+        _drawRoundRect(c, obj.x, obj.y, obj.w, obj.h, 6, const Color(0xFF854D0E));
+        _drawRoundRect(c, obj.x - 1, obj.y - 1, obj.w + 2, 16, 6, const Color(0xFF4ADE80));
+      }
+    } else if (obj.type == 'platform') {
+      if (isUnderground) {
+        _drawRoundRect(c, obj.x + 4, obj.y + 8, obj.w - 8, obj.h - 8, 8, const Color(0xFF334155));
+        _drawRoundRect(c, obj.x, obj.y, obj.w, 15, 7, const Color(0xFF38BDF8));
+      } else {
+        _drawRoundRect(c, obj.x + 4, obj.y + 8, obj.w - 8, obj.h - 8, 8, const Color(0xFF854D0E));
+        _drawRoundRect(c, obj.x, obj.y, obj.w, 15, 7, const Color(0xFF4ADE80));
+      }
+    } else if (obj.type == 'langit_gua') {
+      _drawRoundRect(c, obj.x, obj.y, obj.w, obj.h, 6, const Color(0xFF1E293B), stroke: const Color(0xFF0F172A));
+      c.drawCircle(Offset(obj.x + obj.w * 0.5, obj.y + obj.h - 8), 4, Paint()..color = const Color(0xFF38BDF8));
+    } else if (obj.type == 'kotak') {
+      _drawRoundRect(c, obj.x, obj.y, obj.w, obj.h, 6, const Color(0xFFD97706));
+      c.drawRect(
+        Rect.fromLTWH(obj.x + 6, obj.y + 6, obj.w - 12, obj.h - 12),
+        Paint()
+          ..color = const Color(0xFF92400E)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3,
+      );
+      c.drawCircle(Offset(obj.x + obj.w / 2, obj.y + obj.h / 2), 3.5, Paint()..color = const Color(0xFFFEF08A));
+    }
+  }
+
+  void _drawHazard(Canvas c, GameHazard obj) {
+    if (obj.type == 'jebakan') {
+      final int count = math.max(2, (obj.w / 14).floor());
+      final double sw = obj.w / count;
+      for (int i = 0; i < count; i++) {
+        final double sx = obj.x + i * sw;
+        final Path spike = Path()
+          ..moveTo(sx, obj.y + obj.h)
+          ..lineTo(sx + sw / 2, obj.y)
+          ..lineTo(sx + sw, obj.y + obj.h)
+          ..close();
+        c.drawPath(spike, Paint()..color = const Color(0xFFCBD5E1));
+        c.drawPath(spike, Paint()..color = const Color(0xFF1E1B18)..style = PaintingStyle.stroke..strokeWidth = 2.2);
+      }
+    } else if (obj.type == 'api') {
+      final double fl = math.sin(time * 18 + obj.x) * 4;
+      final double cx = obj.x + obj.w / 2;
+      final double by = obj.y + obj.h;
+      _drawRoundRect(c, obj.x + 4, by - 7, obj.w - 8, 7, 3, const Color(0xFF78350F));
+      final Path flame = Path()
+        ..moveTo(cx - 14, by - 5)
+        ..quadraticBezierTo(cx - 16, by - 24, cx + fl, by - 36)
+        ..quadraticBezierTo(cx + 16, by - 24, cx + 14, by - 5)
+        ..close();
+      c.drawPath(flame, Paint()..color = const Color(0xFFF97316));
+      c.drawPath(flame, Paint()..color = const Color(0xFF1E1B18)..style = PaintingStyle.stroke..strokeWidth = 2.2);
+    }
+  }
+
+  void _drawItem(Canvas c, GameItem item) {
+    c.save();
+    final double bob = math.sin(time * 4.5 + item.x * 0.05) * 4;
+    final double cx = item.x + item.w / 2;
+    final double cy = item.y + item.h / 2 + bob;
+    c.translate(cx, cy);
+
+    if (item.type == 'koin') {
+      final double stretch = (math.cos(time * 5 + item.x * 0.02)).abs() * 0.4 + 0.6;
+      c.scale(stretch, 1);
+      _drawCircle(c, 0, 0, 14, const Color(0xFFFACC15));
+      _drawCircle(c, 0, 0, 10, const Color(0xFFEAB308), stroke: const Color(0xFFCA8A04), strokeWidth: 1.5);
+      _drawRoundRect(c, -2, -6, 4, 12, 1.5, const Color(0xFFFEF08A), stroke: const Color(0xFFCA8A04), strokeWidth: 1.2);
+    } else if (item.type == 'nyawa') {
+      final Path heart = Path()
+        ..moveTo(0, 12)
+        ..cubicTo(-18, -2, -16, -15, 0, -6)
+        ..cubicTo(16, -15, 18, -2, 0, 12);
+      c.drawPath(heart, Paint()..color = const Color(0xFFEF4444));
+      c.drawPath(heart, Paint()..color = const Color(0xFF1E1B18)..style = PaintingStyle.stroke..strokeWidth = 2.5);
+    } else if (item.type == 'bintang') {
+      c.rotate(math.sin(time * 3) * 0.15);
+      final Path star = Path();
+      for (int i = 0; i < 5; i++) {
+        final double a1 = (i * 2 * math.pi) / 5 - math.pi / 2;
+        final double a2 = a1 + math.pi / 5;
+        if (i == 0) {
+          star.moveTo(math.cos(a1) * 16, math.sin(a1) * 16);
+        } else {
+          star.lineTo(math.cos(a1) * 16, math.sin(a1) * 16);
+        }
+        star.lineTo(math.cos(a2) * 7, math.sin(a2) * 7);
+      }
+      star.close();
+      c.drawPath(star, Paint()..color = const Color(0xFFFACC15));
+      c.drawPath(star, Paint()..color = const Color(0xFF1E1B18)..style = PaintingStyle.stroke..strokeWidth = 2.5);
+    } else if (item.type == 'permata') {
+      final Path gem = Path()
+        ..moveTo(-10, -11)
+        ..lineTo(10, -11)
+        ..lineTo(17, -2)
+        ..lineTo(0, 15)
+        ..lineTo(-17, -2)
+        ..close();
+      c.drawPath(gem, Paint()..color = const Color(0xFF0EA5E9));
+      c.drawPath(gem, Paint()..color = const Color(0xFF1E1B18)..style = PaintingStyle.stroke..strokeWidth = 2.5);
+    } else if (item.type == 'kunci') {
+      c.rotate(math.sin(time * 3) * 0.12);
+      _drawCircle(c, 0, -8, 8, const Color(0xFFFACC15));
+      _drawCircle(c, 0, -8, 3, const Color(0xFF38BDF8));
+      _drawRoundRect(c, -2.5, -1, 5, 16, 2, const Color(0xFFFACC15));
+      _drawRoundRect(c, 2, 6, 6, 3.5, 1, const Color(0xFFFACC15));
+      _drawRoundRect(c, 2, 11, 5, 3.5, 1, const Color(0xFFFACC15));
+    } else if (item.type == 'jamur') {
+      _drawRoundRect(c, -9, 0, 18, 14, 5, const Color(0xFFFED7AA));
+      c.drawArc(Rect.fromCircle(center: const Offset(0, 2), radius: 16), math.pi, math.pi, true, Paint()..color = const Color(0xFFEF4444));
+      c.drawCircle(const Offset(0, -6), 4.5, Paint()..color = Colors.white);
+    } else if (item.type == 'senjata_api') {
+      _drawCircle(c, 0, 0, 17, const Color(0x47F97316), stroke: const Color(0xFFF97316), strokeWidth: 2);
+      _drawRoundRect(c, -12, -7, 22, 9, 3, const Color(0xFFDC2626));
+      _drawRoundRect(c, -10, 0, 7, 10, 2, const Color(0xFF78350F));
+      _drawCircle(c, 12, -3, 5, const Color(0xFFFACC15), stroke: const Color(0xFFF97316), strokeWidth: 2);
+    } else if (item.type == 'perisai') {
+      _drawCircle(c, 0, 0, 17, const Color(0x4738BDF8), stroke: const Color(0xFF38BDF8), strokeWidth: 2);
+      final Path shield = Path()
+        ..moveTo(0, -13)
+        ..lineTo(12, -8)
+        ..lineTo(10, 4)
+        ..quadraticBezierTo(0, 15, 0, 15)
+        ..quadraticBezierTo(0, 15, -10, 4)
+        ..lineTo(-12, -8)
+        ..close();
+      c.drawPath(shield, Paint()..color = const Color(0xFF0284C7));
+      c.drawPath(shield, Paint()..color = const Color(0xFF1E1B18)..style = PaintingStyle.stroke..strokeWidth = 2.5);
+      c.drawCircle(const Offset(0, -1), 4, Paint()..color = const Color(0xFFBAE6FD));
+    }
+    c.restore();
+  }
+
+  void _drawEnemy(Canvas c, GameEnemy e) {
+    c.save();
+    final double cx = e.x + e.w / 2;
+    final double by = e.y + e.h;
+    c.translate(cx, by);
+    c.scale(e.facing.toDouble(), 1.0);
+
+    final Color flashTint = e.hitFlash > 0 ? Colors.white : Colors.transparent;
+
+    if (e.type == 'slime' || e.type == 'boss_slime') {
+      final bool isBoss = e.type == 'boss_slime';
+      final double s = isBoss ? 2.6 : 1.0;
+      c.save();
+      c.scale(s, s);
+      final double squish = math.sin(time * 8 + e.x) * 0.12;
+      c.scale(1 + squish, 1 - squish);
+
+      final Path body = Path()
+        ..moveTo(-18, 0)
+        ..quadraticCurveTo(-20, -24, -4, -28)
+        ..quadraticCurveTo(0, -35, 4, -28)
+        ..quadraticCurveTo(20, -24, 18, 0)
+        ..close();
+      c.drawPath(body, Paint()..color = e.hitFlash > 0 ? Colors.white : (isBoss ? const Color(0xFF22C55E) : const Color(0xFF65A30D)));
+      c.drawPath(body, Paint()..color = const Color(0xFF1E1B18)..style = PaintingStyle.stroke..strokeWidth = isBoss ? 1.8 : 2.5);
+
+      if (isBoss) {
+        final Path crown = Path()
+          ..moveTo(-9, -31)
+          ..lineTo(-11, -41)
+          ..lineTo(-4, -36)
+          ..lineTo(0, -43)
+          ..lineTo(4, -36)
+          ..lineTo(11, -41)
+          ..lineTo(9, -31)
+          ..close();
+        c.drawPath(crown, Paint()..color = const Color(0xFFFACC15));
+        c.drawPath(crown, Paint()..color = const Color(0xFF1E1B18)..style = PaintingStyle.stroke..strokeWidth = 1.6);
+      }
+
+      final Paint eye = Paint()..color = const Color(0xFF1E1B18);
+      c.drawOval(Rect.fromCenter(center: const Offset(4, -12), width: 5, height: 8), eye);
+      c.drawOval(Rect.fromCenter(center: const Offset(12, -12), width: 5, height: 8), eye);
+      c.restore();
+    } else if (e.type == 'kurakura') {
+      final double step = math.sin(time * 10) * 2;
+      _drawCircle(c, -12, -5 + step, 6, const Color(0xFF65A30D));
+      _drawCircle(c, 10, -5 - step, 6, const Color(0xFF65A30D));
+      c.drawArc(Rect.fromCircle(center: const Offset(-2, -12), radius: 18), math.pi, math.pi, true, Paint()..color = e.hitFlash > 0 ? flashTint : const Color(0xFF78350F));
+      c.drawArc(Rect.fromCircle(center: const Offset(-2, -12), radius: 18), math.pi, math.pi, true, Paint()..color = const Color(0xFF1E1B18)..style = PaintingStyle.stroke..strokeWidth = 2.5);
+      _drawCircle(c, 17, -13, 10, const Color(0xFF84CC16));
+      c.drawCircle(const Offset(20, -15), 2.5, Paint()..color = const Color(0xFF1E1B18));
+    } else if (e.type == 'kepiting') {
+      final double sc = math.sin(time * 14) * 2.5;
+      _drawCircle(c, -20, -20 + sc, 7, const Color(0xFFEF4444));
+      _drawCircle(c, 20, -20 - sc, 7, const Color(0xFFEF4444));
+      _drawRoundRect(c, -18, -24, 36, 18, 9, e.hitFlash > 0 ? flashTint : const Color(0xFFDC2626));
+      _drawCircle(c, -6, -26, 4.5, Colors.white);
+      _drawCircle(c, 6, -26, 4.5, Colors.white);
+      c.drawCircle(const Offset(-5, -26), 2, Paint()..color = const Color(0xFF1E1B18));
+      c.drawCircle(const Offset(7, -26), 2, Paint()..color = const Color(0xFF1E1B18));
+    } else if (e.type == 'kelelawar') {
+      final double flap = math.sin(time * 18) * 10;
+      final Path wingL = Path()
+        ..moveTo(-8, -18)
+        ..quadraticBezierTo(-24, -34 + flap, -30, -16 + flap)
+        ..lineTo(-18, -12)
+        ..close();
+      final Path wingR = Path()
+        ..moveTo(8, -18)
+        ..quadraticBezierTo(24, -34 + flap, 30, -16 + flap)
+        ..lineTo(18, -12)
+        ..close();
+      final Paint wPaint = Paint()..color = const Color(0xFF7E22CE);
+      c.drawPath(wingL, wPaint);
+      c.drawPath(wingR, wPaint);
+      _drawCircle(c, 0, -16, 12, e.hitFlash > 0 ? flashTint : const Color(0xFF6B21A8));
+      c.drawCircle(const Offset(-4, -17), 2.8, Paint()..color = const Color(0xFFFACC15));
+      c.drawCircle(const Offset(4, -17), 2.8, Paint()..color = const Color(0xFFFACC15));
+    } else if (e.type == 'monster' || e.type == 'boss_orc') {
+      final bool isBoss = e.type == 'boss_orc';
+      c.save();
+      if (isBoss) c.scale(1.85, 1.85);
+      final double stomp = math.sin(time * 9) * 2.5;
+      _drawRoundRect(c, -14, -14 + stomp, 11, 14, 4, const Color(0xFF65A30D));
+      _drawRoundRect(c, 4, -14 - stomp, 11, 14, 4, const Color(0xFF65A30D));
+      _drawRoundRect(c, -18, -42, 36, 30, 8, e.hitFlash > 0 ? flashTint : (isBoss ? const Color(0xFF4D7C0F) : const Color(0xFF84CC16)));
+      _drawRoundRect(c, -18, -22, 36, 8, 2, const Color(0xFF78350F));
+      _drawCircle(c, 2, -50, 14, isBoss ? const Color(0xFF65A30D) : const Color(0xFF84CC16));
+      if (isBoss) {
+        _drawRoundRect(c, -12, -65, 28, 10, 4, const Color(0xFF64748B));
+      }
+      c.drawCircle(const Offset(8, -50), 2.5, Paint()..color = const Color(0xFF1E1B18));
+      c.save();
+      c.translate(18, -32);
+      c.rotate(math.sin(time * 7) * 0.35 - 0.3);
+      _drawRoundRect(c, -4, -36, 11, 38, 5, const Color(0xFF92400E));
+      c.restore();
+      c.restore();
+    } else if (e.type == 'boss_naga') {
+      final bool isFinal = e.isFinalBoss;
+      final double breathe = math.sin(time * 5) * 3;
+      c.save();
+      if (isFinal) c.scale(1.22, 1.22);
+
+      _drawRoundRect(c, -28, -28, 22, 28, 8, const Color(0xFFB91C1C), strokeWidth: 3);
+      _drawRoundRect(c, 8, -28, 22, 28, 8, const Color(0xFFDC2626), strokeWidth: 3);
+      _drawRoundRect(c, -34, -76, 68, 56, 20, e.hitFlash > 0 ? flashTint : (isFinal ? const Color(0xFFB91C1C) : const Color(0xFFEF4444)), strokeWidth: 3);
+      _drawRoundRect(c, -8, -68, 36, 44, 14, const Color(0xFFFACC15));
+      _drawRoundRect(c, 6, -106 + breathe, 46, 36, 14, isFinal ? const Color(0xFFB91C1C) : const Color(0xFFEF4444), strokeWidth: 3);
+
+      _drawCircle(c, 32, -92 + breathe, 5, const Color(0xFFFEF08A));
+      c.drawCircle(Offset(34, -92 + breathe), 2.2, Paint()..color = const Color(0xFF1E1B18));
+      c.restore();
+    }
+
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant WorldPainter oldDelegate) => true;
+}
