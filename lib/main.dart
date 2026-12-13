@@ -578,7 +578,7 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const int totalLevels = 50;
   static const double worldViewH = 540.0;
 
@@ -616,6 +616,7 @@ class _GameScreenState extends State<GameScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _audio.init();
     _levelCfg = _getLevelConfig(1);
     _loadLevel(1, keepGear: false);
@@ -624,10 +625,45 @@ class _GameScreenState extends State<GameScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
     _audio.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      // Hentikan ticker, musik & reset input saat aplikasi di-minimize / layar mati
+      _keyLeft = false;
+      _keyRight = false;
+      _keyDown = false;
+      if (_ticker.isActive) {
+        _ticker.stop();
+      }
+      _audio.stopBgm();
+      if (_gameState == GameState.playing) {
+        setState(() => _gameState = GameState.paused);
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      // Kembalikan mode layar penuh landscape & nyalakan ulang ticker dengan delta waktu bersih
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      _lastElapsed = Duration.zero;
+      if (!_ticker.isActive) {
+        _ticker.start();
+      }
+      if (_gameState == GameState.playing) {
+        _audio.startBgm();
+      }
+    }
   }
 
   LevelConfig _getLevelConfig(int levelNum) {
