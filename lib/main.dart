@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'package:audioplayers/audioplayers.dart';
+import 'package:audioplayers/audioplayers.dart' as ap;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -36,7 +36,7 @@ class PetualanganCeriaApp extends StatelessWidget {
 // SYNTHESIZER MUSIK BGM CHIPTUNE & EFEK SUARA (TANPA ASET EKSTERNAL)
 // ============================================================================
 class RetroAudioEngine {
-  final AudioPlayer _bgmPlayer = AudioPlayer();
+  final ap.AudioPlayer _bgmPlayer = ap.AudioPlayer();
   final Map<String, Uint8List> _sfxBuffers = {};
   bool _initialized = false;
   bool muted = false;
@@ -48,9 +48,9 @@ class RetroAudioEngine {
     try {
       // Bangkitkan melodi musik petualangan ceria (looping WAV di memori)
       final Uint8List bgmBytes = _buildAdventureBgmWav();
-      await _bgmPlayer.setReleaseMode(ReleaseMode.loop);
+      await _bgmPlayer.setReleaseMode(ap.ReleaseMode.loop);
       await _bgmPlayer.setVolume(0.28);
-      await _bgmPlayer.setSource(BytesSource(bgmBytes));
+      await _bgmPlayer.setSource(ap.BytesSource(bgmBytes));
 
       // Bangkitkan seluruh efek suara
       _sfxBuffers['jump'] = _buildSweepWav(280, 620, 0.14, wave: 'square', vol: 0.35);
@@ -74,7 +74,7 @@ class RetroAudioEngine {
     await init();
     if (muted) return;
     try {
-      if (_bgmPlayer.state != PlayerState.playing) {
+      if (_bgmPlayer.state != ap.PlayerState.playing) {
         await _bgmPlayer.resume();
       }
     } catch (_) {}
@@ -100,9 +100,9 @@ class RetroAudioEngine {
     final bytes = _sfxBuffers[name];
     if (bytes == null) return;
     try {
-      final player = AudioPlayer();
+      final player = ap.AudioPlayer();
       await player.setVolume(0.55);
-      await player.play(BytesSource(bytes));
+      await player.play(ap.BytesSource(bytes));
       player.onPlayerComplete.listen((_) => player.dispose());
     } catch (_) {}
   }
